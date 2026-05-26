@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>버스에서 넘어지는 임계 가속도 계산기</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Gowun+Dodum&family=JetBrains+Mono:wght@400;700&family=Black+Han+Sans&display=swap');
+
+  :root{
+    --bg:#0d1117;
+    --panel:#161b22;
+    --panel2:#1c2330;
+    --ink:#e6edf3;
+    --muted:#8b96a5;
+    --line:#2d333b;
+    --accent:#ffb000;      /* amber - 버스 경고등 느낌 */
+    --accent2:#3fb950;     /* green - 안정 */
+    --danger:#ff5c5c;      /* red - 넘어짐 */
+    --blue:#58a6ff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{
+    background:
+      radial-gradient(1200px 600px at 80% -10%, #1a2331 0%, transparent 60%),
+      var(--bg);
+    color:var(--ink);
+    font-family:'Gowun Dodum', sans-serif;
+    min-height:100vh;
+    padding:32px 16px 80px;
+    line-height:1.6;
+  }
+  .wrap{max-width:1080px;margin:0 auto;}
+
+  header{margin-bottom:28px;border-bottom:1px solid var(--line);padding-bottom:20px;}
+  .eyebrow{
+    font-family:'JetBrains Mono',monospace;font-size:12px;letter-spacing:.2em;
+    color:var(--accent);text-transform:uppercase;margin-bottom:8px;
+  }
+  h1{
+    font-family:'Black Han Sans',sans-serif;font-weight:400;
+    font-size:clamp(28px,5vw,46px);line-height:1.15;letter-spacing:-.01em;
+  }
+  h1 .hl{color:var(--accent);}
+  .sub{color:var(--muted);margin-top:10px;font-size:15px;max-width:680px;}
+
+  .grid{display:grid;grid-template-columns:380px 1fr;gap:24px;margin-top:28px;}
+  @media(max-width:840px){.grid{grid-template-columns:1fr;}}
+
+  .card{
+    background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    padding:24px;
+  }
+  .card h2{
+    font-size:13px;font-family:'JetBrains Mono',monospace;letter-spacing:.15em;
+    text-transform:uppercase;color:var(--muted);margin-bottom:18px;
+    display:flex;align-items:center;gap:8px;
+  }
+  .card h2::before{content:"";width:6px;height:16px;background:var(--accent);border-radius:2px;}
+
+  .field{margin-bottom:20px;}
+  .field label{display:block;font-size:14px;color:var(--ink);margin-bottom:8px;font-weight:600;}
+  .field .hint{font-size:12px;color:var(--muted);font-weight:400;}
+
+  input[type=range]{width:100%;accent-color:var(--accent);height:6px;cursor:pointer;}
+  .valbox{
+    display:flex;justify-content:space-between;align-items:baseline;margin-bottom:6px;
+  }
+  .valbox .num{font-family:'JetBrains Mono',monospace;font-size:22px;color:var(--accent);font-weight:700;}
+  .valbox .unit{font-size:13px;color:var(--muted);}
+
+  .seg{display:flex;gap:6px;flex-wrap:wrap;}
+  .seg button{
+    flex:1;min-width:60px;background:var(--panel2);border:1px solid var(--line);
+    color:var(--muted);padding:10px 8px;border-radius:10px;cursor:pointer;
+    font-family:'Gowun Dodum',sans-serif;font-size:14px;transition:all .15s;
+  }
+  .seg button:hover{border-color:var(--accent);color:var(--ink);}
+  .seg button.active{background:var(--accent);color:#1a1300;border-color:var(--accent);font-weight:700;}
+
+  /* result */
+  .result-hero{
+    background:linear-gradient(135deg,var(--panel2),var(--panel));
+    border:1px solid var(--line);border-radius:16px;padding:28px;margin-bottom:20px;
+    position:relative;overflow:hidden;
+  }
+  .result-hero .tag{
+    font-family:'JetBrains Mono',monospace;font-size:12px;letter-spacing:.15em;
+    color:var(--muted);text-transform:uppercase;
+  }
+  .result-hero .big{
+    font-family:'JetBrains Mono',monospace;font-weight:700;
+    font-size:clamp(38px,7vw,60px);line-height:1.1;margin:10px 0 4px;
+  }
+  .result-hero .big .u{font-size:20px;color:var(--muted);font-weight:400;}
+  .result-hero .alt{color:var(--muted);font-family:'JetBrains Mono',monospace;font-size:15px;}
+  .badge{
+    display:inline-block;margin-top:14px;padding:6px 14px;border-radius:20px;
+    font-size:13px;font-weight:700;font-family:'JetBrains Mono',monospace;
+  }
+  .badge.under{background:rgba(255,176,0,.15);color:var(--accent);border:1px solid var(--accent);}
+  .badge.over{background:rgba(88,166,255,.12);color:var(--blue);border:1px solid var(--blue);}
+  .badge.unstable{background:rgba(255,92,92,.15);color:var(--danger);border:1px solid var(--danger);}
+
+  .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin-bottom:20px;}
+  .stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;}
+  .stat .k{font-size:12px;color:var(--muted);font-family:'JetBrains Mono',monospace;}
+  .stat .v{font-size:20px;font-weight:700;font-family:'JetBrains Mono',monospace;margin-top:2px;}
+
+  .chartcard{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;}
+  .chartcard h2{font-size:13px;font-family:'JetBrains Mono',monospace;letter-spacing:.15em;
+    text-transform:uppercase;color:var(--muted);margin-bottom:6px;}
+  .chartcard .cap{font-size:12px;color:var(--muted);margin-bottom:14px;}
+  canvas{width:100%;height:auto;display:block;}
+
+  .note{
+    margin-top:24px;font-size:12px;color:var(--muted);border-top:1px solid var(--line);
+    padding-top:16px;line-height:1.7;
+  }
+  .note b{color:var(--ink);}
+  .formula{
+    font-family:'JetBrains Mono',monospace;background:var(--panel2);padding:3px 7px;
+    border-radius:6px;font-size:12px;color:var(--accent);
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">// 이그노벨 프로젝트 · 인터랙티브 계산기</div>
+    <h1>버스에서 <span class="hl">언제 넘어질까?</span></h1>
+    <p class="sub">내 신체 정보를 넣으면, 버스가 얼마나 급가속해야 내가 넘어지는지 임계 가속도를 계산합니다. 역진자 모델 + 2차 시스템 step 응답 기반.</p>
+  </header>
+
+  <div class="grid">
+    <!-- INPUT -->
+    <div class="card">
+      <h2>내 정보 입력</h2>
+
+      <div class="field">
+        <label>성별</label>
+        <div class="seg" id="seg-gender">
+          <button data-v="남성" class="active">남성</button>
+          <button data-v="여성">여성</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="valbox"><label style="margin:0">몸무게</label><span><span class="num" id="m-val">70</span> <span class="unit">kg</span></span></div>
+        <input type="range" id="m" min="40" max="110" value="70" step="1">
+      </div>
+
+      <div class="field">
+        <div class="valbox"><label style="margin:0">키</label><span><span class="num" id="height-val">175</span> <span class="unit">cm</span></span></div>
+        <input type="range" id="height" min="145" max="200" value="175" step="1">
+        <div class="hint">→ 무게중심 높이 h = 키 × 0.55</div>
+      </div>
+
+      <div class="field">
+        <label>운동 수준 <span class="hint">(발목 강성·감쇠에 반영)</span></label>
+        <div class="seg" id="seg-fitness">
+          <button data-v="부족">부족</button>
+          <button data-v="평균" class="active">평균</button>
+          <button data-v="과다">과다</button>
+        </div>
+      </div>
+
+      <div class="note" style="margin-top:8px;border:none;padding:0;">
+        <b>자동 설정값</b><br>
+        · J(관성) = m·h² &nbsp;<span class="formula" id="show-J">–</span><br>
+        · d(발 반폭) = 성별 고정 &nbsp;<span class="formula" id="show-d">–</span><br>
+        · K, C = 성별×운동수준 &nbsp;<span class="formula" id="show-KC">–</span>
+      </div>
+    </div>
+
+    <!-- OUTPUT -->
+    <div>
+      <div class="result-hero">
+        <div class="tag">임계 버스 가속도 (이 이상이면 넘어짐)</div>
+        <div class="big"><span id="A-kmh">–</span> <span class="u">(km/h)/s</span></div>
+        <div class="alt"><span id="A-ms">–</span> m/s² &nbsp;·&nbsp; <span id="A-g">–</span> g</div>
+        <div id="badge" class="badge under">–</div>
+      </div>
+
+      <div class="stats">
+        <div class="stat"><div class="k">임계각 θcr</div><div class="v" id="s-thetacr">–</div></div>
+        <div class="stat"><div class="k">감쇠비 ζ</div><div class="v" id="s-zeta">–</div></div>
+        <div class="stat"><div class="k">오버슈트 Mp</div><div class="v" id="s-mp">–</div></div>
+        <div class="stat"><div class="k">고유진동수 ωn</div><div class="v" id="s-wn">–</div></div>
+      </div>
+
+      <div class="chartcard">
+        <h2>Step 응답 — 기울임 각도</h2>
+        <div class="cap">임계 가속도를 넣었을 때 시간에 따른 몸의 기울기. 점선(임계각)에 닿으면 넘어짐.</div>
+        <canvas id="chart" width="640" height="320"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="note">
+    <b>모델 요약.</b> 두 발을 회전축으로 한 역진자.
+    운동방정식 <span class="formula">J θ̈ + C θ̇ + (K − mgh)θ = mhA</span> 를 step 입력으로 풀어
+    최대 각도 <span class="formula">θmax</span> 가 임계각 <span class="formula">θcr = d/h</span> 에 도달하는 가속도를 역산합니다.
+    underdamped면 오버슈트 항 <span class="formula">(1+Mp)</span> 가 붙어 더 작은 가속도에도 넘어집니다.<br><br>
+    <b>출처.</b> K·C 기준값: Winter et al. (1998) <i>J Neurophysiol</i> 80:1211–1221 · 성별 보정: Granata et al. (2002) ·
+    J 근사: Winter (1995) <i>Gait &amp; Posture</i> 3:193–214. 운동수준·성별 세분화는 기준값에 비율 스케일링한 추정치입니다.
+  </div>
+</div>
+
+<script>
+const g = 9.81;
+// 성별×운동수준 → [K(Nm/rad), C(Nms/rad)]
+const KC = {
+  "남성|부족":[638,135], "남성|평균":[850,150], "남성|과다":[1062,165],
+  "여성|부족":[478,100], "여성|평균":[638,112], "여성|과다":[797,124],
+};
+const D_FIX = {"남성":0.10, "여성":0.09};
+
+const state = { gender:"남성", fitness:"평균", m:70, height:175 };
+
+// segmented buttons
+function bindSeg(id, key){
+  document.querySelectorAll(`#${id} button`).forEach(b=>{
+    b.addEventListener('click',()=>{
+      document.querySelectorAll(`#${id} button`).forEach(x=>x.classList.remove('active'));
+      b.classList.add('active');
+      state[key]=b.dataset.v;
+      update();
+    });
+  });
+}
+bindSeg('seg-gender','gender');
+bindSeg('seg-fitness','fitness');
+
+document.getElementById('m').addEventListener('input',e=>{
+  state.m=+e.target.value; document.getElementById('m-val').textContent=state.m; update();
+});
+document.getElementById('height').addEventListener('input',e=>{
+  state.height=+e.target.value; document.getElementById('height-val').textContent=state.height; update();
+});
+
+function compute(){
+  const h = (state.height/100)*0.55;
+  const d = D_FIX[state.gender];
+  const m = state.m;
+  const J = m*h*h;
+  const [K,C] = KC[`${state.gender}|${state.fitness}`];
+  const mgh = m*g*h;
+  const Knet = K - mgh;
+  const theta_cr = d/h;
+  let res = {h,d,m,J,K,C,Knet,theta_cr};
+
+  if(Knet<=0){ res.stable=false; return res; }
+  res.stable=true;
+  const wn = Math.sqrt(Knet/J);
+  const zeta = C/(2*Math.sqrt(J*Knet));
+  res.wn=wn; res.zeta=zeta;
+
+  if(zeta<1){
+    res.under=true;
+    res.Mp = Math.exp(-zeta*Math.PI/Math.sqrt(1-zeta*zeta));
+    res.A = theta_cr*Knet/(m*h*(1+res.Mp));
+  } else {
+    res.under=false;
+    res.Mp = 0;
+    res.A = theta_cr*Knet/(m*h);
+  }
+  return res;
+}
+
+function update(){
+  const r = compute();
+  // auto values display
+  document.getElementById('show-J').textContent = `J = ${r.J.toFixed(1)} kg·m²`;
+  document.getElementById('show-d').textContent = `d = ${r.d.toFixed(3)} m`;
+  document.getElementById('show-KC').textContent = `K=${r.K}, C=${r.C}`;
+
+  const badge = document.getElementById('badge');
+  if(!r.stable){
+    document.getElementById('A-kmh').textContent='—';
+    document.getElementById('A-ms').textContent='—';
+    document.getElementById('A-g').textContent='—';
+    badge.className='badge unstable';
+    badge.textContent='불안정: 체격 대비 강성 부족 (스스로 못 섬)';
+    ['s-thetacr','s-zeta','s-mp','s-wn'].forEach(id=>document.getElementById(id).textContent='—');
+    drawChart(null);
+    return;
+  }
+
+  document.getElementById('A-kmh').textContent=(r.A*3.6).toFixed(2);
+  document.getElementById('A-ms').textContent=r.A.toFixed(3);
+  document.getElementById('A-g').textContent=(r.A/g).toFixed(3);
+
+  document.getElementById('s-thetacr').textContent=(r.theta_cr*180/Math.PI).toFixed(2)+'°';
+  document.getElementById('s-zeta').textContent=r.zeta.toFixed(2);
+  document.getElementById('s-mp').textContent=(r.Mp*100).toFixed(0)+'%';
+  document.getElementById('s-wn').textContent=r.wn.toFixed(2);
+
+  if(r.under){ badge.className='badge under'; badge.textContent=`UNDERDAMPED · 진동하며 ${(r.Mp*100).toFixed(0)}% 오버슈트`; }
+  else{ badge.className='badge over'; badge.textContent='OVERDAMPED · 진동 없이 수렴'; }
+
+  drawChart(r);
+}
+
+function drawChart(r){
+  const cv=document.getElementById('chart'); const ctx=cv.getContext('2d');
+  const W=cv.width, H=cv.height; ctx.clearRect(0,0,W,H);
+  const padL=54,padR=18,padT=18,padB=40;
+  const plotW=W-padL-padR, plotH=H-padT-padB;
+
+  // styles
+  const css=getComputedStyle(document.documentElement);
+  const muted=css.getPropertyValue('--muted').trim();
+  const line=css.getPropertyValue('--line').trim();
+  const accent=css.getPropertyValue('--accent').trim();
+  const danger=css.getPropertyValue('--danger').trim();
+  const blue=css.getPropertyValue('--blue').trim();
+
+  if(!r){ ctx.fillStyle=muted; ctx.font="14px monospace"; ctx.fillText("입력값으로 계산 불가",padL,H/2); return; }
+
+  // time response θ(t) at A = A_cr
+  const wn=r.wn, zeta=r.zeta, theta_ss=r.theta_cr/(1+r.Mp); // since A=A_cr => θmax=θcr
+  const T=6; const N=400;
+  const ts=[],ys=[];
+  for(let i=0;i<=N;i++){
+    const t=T*i/N; let y;
+    if(zeta<1){
+      const wd=wn*Math.sqrt(1-zeta*zeta);
+      const phi=Math.acos(zeta);
+      y=theta_ss*(1-Math.exp(-zeta*wn*t)/Math.sqrt(1-zeta*zeta)*Math.sin(wd*t+phi));
+    } else if(Math.abs(zeta-1)<1e-6){
+      y=theta_ss*(1-(1+wn*t)*Math.exp(-wn*t));
+    } else {
+      const s=Math.sqrt(zeta*zeta-1);
+      const r1=-wn*(zeta-s), r2=-wn*(zeta+s);
+      y=theta_ss*(1+(r2*Math.exp(r1*t)-r1*Math.exp(r2*t))/(r1-r2));
+    }
+    ts.push(t); ys.push(y);
+  }
+  const ymax=Math.max(r.theta_cr*1.25, Math.max(...ys)*1.1);
+
+  const X=t=>padL+plotW*(t/T);
+  const Y=y=>padT+plotH*(1-y/ymax);
+
+  // grid
+  ctx.strokeStyle=line; ctx.lineWidth=1; ctx.fillStyle=muted; ctx.font="11px monospace";
+  for(let i=0;i<=4;i++){const gy=padT+plotH*i/4; ctx.beginPath();ctx.moveTo(padL,gy);ctx.lineTo(W-padR,gy);ctx.stroke();
+    const val=(ymax*(1-i/4)*180/Math.PI).toFixed(1); ctx.fillText(val+"°",6,gy+4);}
+  for(let i=0;i<=6;i++){const gx=padL+plotW*i/6; ctx.fillText(i+"s",gx-6,H-padB+18);}
+
+  // critical angle line
+  ctx.strokeStyle=danger; ctx.setLineDash([6,4]); ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.moveTo(padL,Y(r.theta_cr));ctx.lineTo(W-padR,Y(r.theta_cr));ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle=danger; ctx.font="bold 11px monospace";
+  ctx.fillText("θcr (넘어짐 경계)",padL+6,Y(r.theta_cr)-6);
+
+  // response curve
+  ctx.strokeStyle=r.under?accent:blue; ctx.lineWidth=2.5; ctx.beginPath();
+  ts.forEach((t,i)=>{const px=X(t),py=Y(ys[i]); i?ctx.lineTo(px,py):ctx.moveTo(px,py);});
+  ctx.stroke();
+
+  // peak marker (underdamped)
+  if(r.under){
+    const wd=wn*Math.sqrt(1-zeta*zeta); const tp=Math.PI/wd;
+    if(tp<=T){ ctx.fillStyle=accent; ctx.beginPath();ctx.arc(X(tp),Y(r.theta_cr),4,0,7);ctx.fill();}
+  }
+}
+
+update();
+</script>
+</body>
+</html>
